@@ -575,7 +575,7 @@
           L =
             q.parseJSON ||
             function (e) {
-              return window.eval("(" + e + ")");
+              return JSON.parse(e);
             },
           E = function (e, t, r) {
             var a = e.getResponseHeader("content-type") || "",
@@ -994,7 +994,7 @@
     if (queryString !== "") {
       queryString = queryString
         .slice(1)
-        .replace(/q=[^&]+&?|&?render=[^&]+/, "");
+        .replace(/q=[^&]+&?|&?render=[^&]+/g, "");
       if (queryString !== "") {
         queryString = (/\?/.test(ajaxPath) ? "&" : "?") + queryString;
       }

@@ -2665,27 +2665,36 @@
 
   function bglazyload() {
     $(".bglazyload").each(function (bi, bgel) {
-      var bgel = $(bgel);
-      if (bgel.imgvisible(true)) {
-        bgel.removeClass("bglazyload");
-        bgel.addClass("vlizbglazyloaded");
-        bgnewhtml = bgel
-          .prop("outerHTML")
-          .replace("lazybackground", "background");
-
-        bgel.replaceWith(bgnewhtml);
+      var $bgel = $(bgel);
+      if ($bgel.imgvisible(true)) {
+        $bgel.removeClass("bglazyload");
+        $bgel.addClass("vlizbglazyloaded");
+        var styleAttr = $bgel.attr("style");
+        if (styleAttr && styleAttr.indexOf("lazybackground") !== -1) {
+          $bgel.attr("style", styleAttr.replace(/lazybackground/g, "background"));
+        }
+        var lazyBg = $bgel.attr("lazybackground");
+        if (typeof lazyBg !== "undefined") {
+          $bgel.attr("background", lazyBg);
+          $bgel.removeAttr("lazybackground");
+        }
       }
     });
   }
 
   function fglazyload() {
     $("lazyimg").each(function (fi, fgel) {
-      var fgel = $(fgel);
-      if (fgel.imgvisible(true)) {
-        fgel.addClass("vlizfglazyloaded");
-        fgel.attr("src", fgel.attr("data-src"));
-        fgnewhtml = fgel.prop("outerHTML").replace("lazyimg", "img");
-        fgel.replaceWith(fgnewhtml);
+      var $fgel = $(fgel);
+      if ($fgel.imgvisible(true)) {
+        $fgel.addClass("vlizfglazyloaded");
+        $fgel.attr("src", $fgel.attr("data-src"));
+        var imgEl = document.createElement("img");
+        $.each(fgel.attributes, function () {
+          if (this.specified) {
+            imgEl.setAttribute(this.name, this.value);
+          }
+        });
+        $fgel.replaceWith(imgEl);
       }
     });
   }
@@ -2713,7 +2722,7 @@
         hashtag = "";
       }
 
-      const nextTitle = document.getElementsByTagName("title")[0].innerHTML;
+      const nextTitle = document.title;
       const nextState = { additionalInformation: "Updated the URL with JS" };
 
       // This will create a new entry in the browser's history, without reloading
@@ -2827,19 +2836,21 @@
       destination = GetUrlParameter("destination");
       if (typeof destination != "undefined") {
         var destinationID = destination.replace(/[^0-9]/g, "");
-        if (
-          $.isNumeric(destinationID) &&
-          typeof $(".tabs.primary li.is-active").prop("outerHTML") !=
-            "undefined"
-        ) {
-          console.log($(".tabs.primary li.is-active").prop("outerHTML"));
-          destinationtab = $(".tabs.primary li.is-active")
-            .prop("outerHTML")
-            .replace(/\d+/g, destinationID)
-            .replace("is-active", "destinationtab")
-            .replace("/edit", "");
-          $(".tabs.primary li.is-active").before(destinationtab);
-          $(".destinationtab a").text("Destination");
+        var $activeTab = $(".tabs.primary li.is-active").first();
+        if ($.isNumeric(destinationID) && $activeTab.length) {
+          var $destTab = $activeTab.clone();
+          $destTab.removeClass("is-active").addClass("destinationtab");
+          $destTab.find("a").each(function () {
+            var href = $(this).attr("href");
+            if (href) {
+              $(this).attr(
+                "href",
+                href.replace(/\d+/g, destinationID).replace("/edit", "")
+              );
+            }
+            $(this).text("Destination");
+          });
+          $activeTab.before($destTab);
         }
       }
     }
@@ -2884,15 +2895,10 @@
         if (NodeID) {
           cururlpathname = document.location.pathname;
           newurl = cururlpathname.replace(/\d+/g, NodeID);
-          $(entrefv)
-            .closest(".js-form-item")
-            .append(
-              '<a href="' +
-                newurl +
-                "?destination=" +
-                cururlpathname +
-                '">edit</a>'
-            );
+          var $editLink = $("<a></a>")
+            .attr("href", newurl + "?destination=" + encodeURIComponent(cururlpathname))
+            .text("edit");
+          $(entrefv).closest(".js-form-item").append($editLink);
           $(entrefv).addClass("linked");
         }
       })
@@ -2906,13 +2912,12 @@
           .not(".form-checkbox")
           .not(".form-radio ")
           .closest(".js-form-item")
-          .append(
-            'use the autocomplete or <a target="_blank" href="' +
-              addurl +
-              "?destination=" +
-              cururlpathname +
-              '">create a new item to be referenced</a>'
-          );
+          .each(function () {
+            var $addLink = $('<a target="_blank" rel="noopener noreferrer"></a>')
+              .attr("href", addurl + "?destination=" + encodeURIComponent(cururlpathname))
+              .text("create a new item to be referenced");
+            $(this).append(document.createTextNode("use the autocomplete or "), $addLink);
+          });
       });
   }
 })(jQuery);
@@ -2965,12 +2970,15 @@
       $(".vliziframeswapper")
         .closest("object")
         .click(function () {
-          swappable = $(this);
-          htmlswappable = swappable[0].outerHTML;
-          htmliframe = htmlswappable
-            .replace("object", "iframe")
-            .replace("data-src", "src");
-          $(swappable).replaceWith(htmliframe);
+          var swappable = $(this);
+          var iframeEl = document.createElement("iframe");
+          $.each(this.attributes, function () {
+            if (this.specified) {
+              var attrName = this.name === "data-src" ? "src" : this.name;
+              iframeEl.setAttribute(attrName, this.value);
+            }
+          });
+          swappable.replaceWith(iframeEl);
         });
 
       $(".vliziframeswapper").each(function () {
@@ -2988,47 +2996,39 @@
 (function ($) {
   $(document).ready(function () {
     if ($(".texttabs").length) {
-      texttabsID = $(".texttabs").attr("id");
-      texttabsHTML = '<div class="inner btns"><ul class="texttabsHTML">';
-      counttabs = 0;
+      var texttabsID = $(".texttabs").attr("id");
+      var $tabsWrapper = $('<div class="inner btns"></div>');
+      var $tabsList = $('<ul class="texttabsHTML"></ul>').appendTo($tabsWrapper);
+      var counttabs = 0;
       $("#" + texttabsID + ".texttabs .paragraph").each(function (
         index,
         value
       ) {
         if ($(this).find(".string") && $(this).find(".text-long")) {
-          tabtitle = $(this).find(".string");
-          tabtitletxt = tabtitle.text();
-
-          /* use font-awsome icons */
-          if (tabtitletxt.startsWith("fa-")) {
-            tabtitletxt = '<i class="' + tabtitletxt + '"></i>';
-          }
-
+          var tabtitle = $(this).find(".string");
+          var tabtitletxt = tabtitle.text();
           $(tabtitle).remove();
-
-          // tabtext=$(this).find(".text-long");
           $(this).attr("data-tab", index);
 
+          var $li = $("<li></li>").attr("data-tab", index);
           if (counttabs != 0) {
             $(this).addClass("hidden");
-
-            texttabsHTML +=
-              '<li data-tab="' + index + '">' + tabtitletxt + "</li>";
           } else {
-            texttabsHTML +=
-              '<li class="activetab" data-tab="' +
-              index +
-              '">' +
-              tabtitletxt +
-              "</li>";
+            $li.addClass("activetab");
           }
+          if (tabtitletxt.startsWith("fa-")) {
+            $li.append($("<i></i>").attr("class", tabtitletxt));
+          } else {
+            $li.text(tabtitletxt);
+          }
+          $tabsList.append($li);
           counttabs++;
         } else {
           alert("title or text missing");
         }
       });
 
-      $("#" + texttabsID + ".texttabs").prepend(texttabsHTML + "</ul></div>");
+      $("#" + texttabsID + ".texttabs").prepend($tabsWrapper);
 
       $("#" + texttabsID + " .texttabsHTML li").click(function () {
         tabid = $(this).attr("data-tab");
@@ -3309,27 +3309,46 @@
 function multilingualHelp() {
   (function ($) {
     if ($(".webform-add-form").length && !$("#addformlanguages").length) {
-      activeLanguage = $("body").attr("data-current-language");
-      baseurl = $("body").attr("data-baseurl");
-      availableLanguages = $("body")
-        .attr("data-available-languages")
-        .split(" ");
+      var activeLanguage = $("body").attr("data-current-language") || "";
+      var baseurl = $("body").attr("data-baseurl") || "";
+      var availableLanguages = (
+        $("body").attr("data-available-languages") || ""
+      ).split(" ");
       if (availableLanguages.length > 0) {
-        $(".webform-add-form").prepend(
-          '<div class="info"><h3>You are about to create a new webform with language <span style="text-transform:uppercase">' +
-            activeLanguage +
-            '</span></h3><p>If you entended to create one in one of the following languages please click the prefered language</p><ul id="addformlanguages"></ul></div>'
-        );
-        $(availableLanguages).each(function (i, lang) {
-          $("#addformlanguages").append(
-            '<li><a href="' +
-              baseurl +
-              "/" +
-              lang +
-              '/admin/structure/webform/add"><span style="text-transform:uppercase">' +
-              lang +
-              "</span></a></li>"
+        var $info = $('<div class="info"></div>');
+        var $heading = $("<h3></h3>")
+          .append(
+            document.createTextNode(
+              "You are about to create a new webform with language "
+            )
+          )
+          .append(
+            $('<span style="text-transform:uppercase"></span>').text(
+              activeLanguage
+            )
           );
+        var $desc = $("<p></p>").text(
+          "If you entended to create one in one of the following languages please click the prefered language"
+        );
+        var $langList = $('<ul id="addformlanguages"></ul>');
+        $info.append($heading, $desc, $langList);
+        $(".webform-add-form").prepend($info);
+        $(availableLanguages).each(function (i, lang) {
+          if (!lang) return;
+          var $li = $("<li></li>").append(
+            $("<a></a>")
+              .attr(
+                "href",
+                baseurl +
+                  "/" +
+                  encodeURIComponent(lang) +
+                  "/admin/structure/webform/add"
+              )
+              .append(
+                $('<span style="text-transform:uppercase"></span>').text(lang)
+              )
+          );
+          $langList.append($li);
         });
       }
     }
@@ -3409,19 +3428,22 @@ function multilingualHelp() {
             if (!f) {
               function path(name) {
                 var sc = document.getElementsByTagName("script"),
-                  sr = new RegExp("^(.*/|)(" + name + ")([#?]|$)");
+                  escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+                  sr = new RegExp("^(.*/|)(" + escapedName + ")([#?]|$)");
                 for (var p = 0, scL = sc.length; p < scL; p++) {
                   var m = String(sc[p].src).match(sr);
                   if (m) {
                     if (m[1].match(/^((https?|file)\:\/{2,}|\w:[\/\\])/))
                       return m[1];
                     if (m[1].indexOf("/") == 0) return m[1];
-                    b = document.getElementsByTagName("base");
+                    var b = document.getElementsByTagName("base");
                     if (b[0] && b[0].href) return b[0].href + m[1];
-                    else
+                    else {
+                      var pathName = document.location.pathname;
                       return (
-                        document.location.pathname.match(/(.*[\/\\])/)[0] + m[1]
+                        pathName.slice(0, pathName.lastIndexOf("/") + 1) + m[1]
                       );
+                    }
                   }
                 }
                 return null;
@@ -3462,67 +3484,122 @@ function multilingualHelp() {
 
             //pieterm 20141003 added data-services attribute
 
-            var s = new Array();
-            s["lnkd"] =
-              '"#" data-count="lnkd" onclick="window.open(\'http://www.linkedin.com/shareArticle?mini=true&url=' +
-              u +
-              "&title=" +
-              t +
-              "', '_blank', 'scrollbars=0, resizable=1, menubar=0, left=100, top=100, width=600, height=400, toolbar=0, status=0');return false\" title=\"Share on Linkedin\"";
-            s["fb"] =
-              '"#" data-count="fb" onclick="window.open(\'http://www.facebook.com/sharer.php?m2w&' +
-              fbQuery +
-              "', '_blank', 'scrollbars=0, resizable=1, menubar=0, left=100, top=100, width=550, height=440, toolbar=0, status=0');return false\" title=\"Share on Facebook\"";
-            s["gplus"] =
-              '"#" data-count="gplus" onclick="window.open(\'https://plus.google.com/share?url=' +
-              u +
-              "', '_blank', 'scrollbars=0, resizable=1, menubar=0, left=100, top=100, width=550, height=440, toolbar=0, status=0');return false\" title=\"Share on Google+\"";
-            s["twi"] =
-              '"#" data-count="twi" onclick="window.open(\'https://twitter.com/intent/tweet?text=' +
-              t +
-              "&url=" +
-              u +
-              "', '_blank', 'scrollbars=0, resizable=1, menubar=0, left=100, top=100, width=550, height=440, toolbar=0, status=0');return false\" title=\"Share on Twitter\"";
-            s["fav"] =
-              '"#" onclick="return fav(this);" title="Save to Browser Favorites"';
-            s["mailto"] =
-              '"mailto:?subject=' +
-              t +
-              "&body=" +
-              u +
-              '" title="Email this to a friend"';
-            s["print"] = '"#" onclick="print();return false" title="Print"';
+            var services = {
+              lnkd: {
+                title: "Share on Linkedin",
+                href: "#",
+                popupUrl:
+                  "http://www.linkedin.com/shareArticle?mini=true&url=" +
+                  u +
+                  "&title=" +
+                  t,
+                popupFeatures:
+                  "scrollbars=0, resizable=1, menubar=0, left=100, top=100, width=600, height=400, toolbar=0, status=0",
+                index: 0,
+              },
+              fb: {
+                title: "Share on Facebook",
+                href: "#",
+                popupUrl: "http://www.facebook.com/sharer.php?m2w&" + fbQuery,
+                popupFeatures:
+                  "scrollbars=0, resizable=1, menubar=0, left=100, top=100, width=550, height=440, toolbar=0, status=0",
+                index: 1,
+              },
+              gplus: {
+                title: "Share on Google+",
+                href: "#",
+                popupUrl: "https://plus.google.com/share?url=" + u,
+                popupFeatures:
+                  "scrollbars=0, resizable=1, menubar=0, left=100, top=100, width=550, height=440, toolbar=0, status=0",
+                index: 2,
+              },
+              twi: {
+                title: "Share on Twitter",
+                href: "#",
+                popupUrl:
+                  "https://twitter.com/intent/tweet?text=" + t + "&url=" + u,
+                popupFeatures:
+                  "scrollbars=0, resizable=1, menubar=0, left=100, top=100, width=550, height=440, toolbar=0, status=0",
+                index: 3,
+              },
+              fav: {
+                title: "Save to Browser Favorites",
+                href: "#",
+                action: "fav",
+                index: 4,
+              },
+              mailto: {
+                title: "Email this to a friend",
+                href: "mailto:?subject=" + t + "&body=" + u,
+                index: 5,
+              },
+              print: {
+                title: "Print",
+                href: "#",
+                action: "print",
+                index: 6,
+              },
+            };
 
-            var j = new Array();
-            j["lnkd"] = 0;
-            j["fb"] = 1;
-            j["gplus"] = 2;
-            j["twi"] = 3;
-            j["fav"] = 4;
-            j["mailto"] = 5;
-            j["print"] = 6;
+            var shareSpan = document.createElement("span");
+            shareSpan.id = "share42";
 
-            var l = "";
+            function ShowResults(element) {
+              if (!Object.prototype.hasOwnProperty.call(services, element)) {
+                return;
+              }
+              var svc = services[element];
+              var a = document.createElement("a");
+              a.rel = "nofollow noopener noreferrer";
+              a.className = "bglazyload " + element;
+              a.target = "_blank";
+              a.title = svc.title;
+              a.href = svc.href;
+              a.setAttribute("data-count", element);
+              a.style.display = "inline-block";
+              a.style.verticalAlign = "bottom";
+              a.style.width = "16px";
+              a.style.height = "16px";
+              a.style.margin = "0 6px 6px 0";
+              a.style.padding = "0";
+              a.style.outline = "none";
+              if (f) {
+                a.style.backgroundImage = 'url("' + encodeURI(f + fn) + '")';
+              }
+              a.style.backgroundRepeat = "no-repeat";
+              a.style.backgroundPosition = -16 * svc.index + "px 0";
 
-            function ShowResults(element, index, array) {
-              l +=
-                '<a rel="nofollow" class="bglazyload ' +
-                element +
-                '" style="display:inline-block;vertical-align:bottom;width:16px;height:16px;margin:0 6px 6px 0;padding:0;outline:none;background:url(' +
-                f +
-                fn +
-                ") -" +
-                16 * j[element] +
-                'px 0 no-repeat" href=' +
-                s[element] +
-                ' target="_blank"></a>';
+              if (svc.popupUrl) {
+                a.addEventListener("click", function (ev) {
+                  ev.preventDefault();
+                  window.open(
+                    svc.popupUrl,
+                    "_blank",
+                    svc.popupFeatures + ",noopener,noreferrer"
+                  );
+                });
+              } else if (svc.action === "fav") {
+                a.addEventListener("click", function (ev) {
+                  if (!fav(a)) {
+                    ev.preventDefault();
+                  }
+                });
+              } else if (svc.action === "print") {
+                a.addEventListener("click", function (ev) {
+                  ev.preventDefault();
+                  window.print();
+                });
+              }
+
+              shareSpan.appendChild(a);
             }
 
             ds.forEach(ShowResults);
 
             //end of changes pieterm
 
-            e[k].innerHTML = '<span id="share42">' + l + "</span>";
+            e[k].textContent = "";
+            e[k].appendChild(shareSpan);
           }
         }
       };
@@ -3581,7 +3658,7 @@ function fav(a) {
 
     // Strip the host name down, removing ports, subdomains, or www.
     var pattern =
-      /^(([^\/:]+?\.)*)([^\.:]{1,})((\.[a-z0-9]{1,253})*)(:[0-9]{1,5})?$/;
+      /^(([^\/:.]+\.)*)([^\.:]+)((\.[a-z0-9]{1,253})*)(:[0-9]{1,5})?$/;
     var host = window.location.host.replace(pattern, "$2$3$6");
     var subdomain = window.location.host.replace(host, "");
 
@@ -3592,7 +3669,7 @@ function fav(a) {
     } else if (subdomain === "www." || subdomain === "") {
       subdomains = "(www\\.)?";
     } else {
-      subdomains = subdomain.replace(".", "\\.");
+      subdomains = subdomain.replace(/\./g, "\\.");
     }
 
     // Whitelisted domains.
@@ -3627,19 +3704,13 @@ function fav(a) {
     // Extra internal link matching.
     var extInclude = false;
     if (drupalSettings.data.extlink.extInclude) {
-      extInclude = new RegExp(
-        drupalSettings.data.extlink.extInclude.replace(/\\/, "\\"),
-        "i"
-      );
+      extInclude = new RegExp(drupalSettings.data.extlink.extInclude, "i");
     }
 
     // Extra external link matching.
     var extExclude = false;
     if (drupalSettings.data.extlink.extExclude) {
-      extExclude = new RegExp(
-        drupalSettings.data.extlink.extExclude.replace(/\\/, "\\"),
-        "i"
-      );
+      extExclude = new RegExp(drupalSettings.data.extlink.extExclude, "i");
     }
 
     // Extra external link CSS selector exclusion.
